@@ -1,16 +1,19 @@
-# 这是一个示例 Python 脚本。
-
-# 按 Shift+F10 执行或将其替换为您的代码。
-# 按 双击 Shift 在所有地方搜索类、文件、工具窗口、操作和设置。
-
-
-def print_hi(name):
-    # 在下面的代码行中使用断点来调试脚本。
-    print(f'Hi, {name}')  # 按 Ctrl+F8 切换断点。
-
-
-# 按装订区域中的绿色按钮以运行脚本。
-if __name__ == '__main__':
-    print_hi('PyCharm')
-
-# 访问 https://www.jetbrains.com/help/pycharm/ 获取 PyCharm 帮助
+import os
+from openai import OpenAI
+from dotenv import load_dotenv
+load_dotenv(override=True)
+client = OpenAI(
+    api_key=os.environ.get("DEEPSEEK_API_KEY"),
+    base_url="https://api.deepseek.com"
+)
+messages = [{"role": "system", "content": "你是一个记性很好的小助手。"}]
+print("助手：你好！开始多轮对话（输入 exit 退出）。")
+while True:
+    user_input = input("用户：")
+    if user_input.lower() == 'exit':
+        break
+    messages.append({"role": "user", "content": user_input})
+    response = client.chat.completions.create(model="deepseek-chat",messages=messages,stream=False)
+    reply = response.choices[0].message.content
+    print(f"助手：{reply}")
+    messages.append({"role": "assistant", "content": reply})
