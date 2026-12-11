@@ -15,7 +15,7 @@ total_tokens = 0
 print("助手：你好！开始多轮对话（输入 exit 退出）。")
 
 while True:
-    user_input = input("你：")
+    user_input = input("用户：")
     if user_input.lower() == 'exit':
         break
     messages.append({"role": "user", "content": user_input})
