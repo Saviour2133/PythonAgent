@@ -21,27 +21,45 @@ SYSTEM_PROMPT = """你是信息抽取器。
 3. 不要编造文本中没有的信息。
 """
 
-TEXT = "我今天联系了小红，她住在上海，是做设计的。"
-messages = [
-    {"role": "system", "content": SYSTEM_PROMPT},
-    {
-        "role": "user",
-        "content": f"请从下面文本中抽取信息，并输出 JSON：\n\"\"\"{TEXT}\"\"\"",
-    },
-]
-for i in range(1, 4):
-    response = client.chat.completions.create(
-        model="deepseek-chat",
-        messages=messages,
-        # 不写 response_format，不开启 JSON 模式进行结果观察
-    )
+RUNS = 3
+def run_baseline(text: str):
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": f"请从下面文本中抽取信息，并输出 JSON：\n\"\"\"{text}\"\"\"",
+        },
+    ]
 
-    content = response.choices[0].message.content or ""
-    print(f"\n===== 第 {i} 次输出 =====")
-    print(content)
+    for i in range(1, RUNS + 1):
+        response = client.chat.completions.create(
+            model="deepseek-chat",
+            messages=messages,
+            # 不写 response_format，不开启 JSON 模式
+        )
 
-    try:
-        json.loads(content)
-        print("[检查] 这次输出可以直接解析为 JSON")
-    except json.JSONDecodeError as e:
-        print(f"[检查] 不能直接解析为 JSON：{e}")
+        content = response.choices[0].message.content or ""
+        print(f"\n===== 第 {i} 次输出 =====")
+        print(content)
+
+        try:
+            json.loads(content)
+            print("这次输出可直接解析为 JSON")
+        except json.JSONDecodeError as e:
+            print(f"不能直接解析为 JSON：{e}")
+
+
+if __name__ == "__main__":
+    print("输入要抽取的文本，输入 exit 或 quit 退出。每次输入会调用模型 3 次。")
+
+    while True:
+        text = input("\n待抽取文本：").strip()
+
+        if text.lower() in {"exit", "quit", "退出"}:
+            print("再见。")
+            break
+
+        if not text:
+            continue
+
+        run_baseline(text)

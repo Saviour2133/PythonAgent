@@ -88,9 +88,20 @@ def extract_profile(text: str, max_retries: int = 2) -> Profile:
     raise RuntimeError("提取失败")
 
 if __name__ == "__main__":
-    text = "我今天联系了小红，她住在上海，是做设计的。"
+    print("输入要抽取的文本，输入 exit 或 quit 退出。")
 
-    for i in range(1, 4):
-        profile = extract_profile(text)
-        print(f"\n===== 第 {i} 次 =====")
-        print(profile.model_dump_json(indent=2))
+    while True:
+        text = input("\n待抽取文本：").strip()
+
+        if text.lower() in {"exit", "quit", "退出"}:
+            print("再见。")
+            break
+
+        if not text:
+            continue
+
+        try:
+            profile = extract_profile(text)
+            print(profile.model_dump_json(indent=2))
+        except Exception as e:
+            print(f"提取失败：{e}")
