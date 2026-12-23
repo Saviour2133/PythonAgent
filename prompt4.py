@@ -1,158 +1,64 @@
-import json
 import os
+import re
 from collections import Counter
-from typing import Optional
 from dotenv import load_dotenv
 from openai import OpenAI
-from pydantic import BaseModel, Field, ValidationError
 
 load_dotenv(override=True)
 client = OpenAI(
     api_key=os.environ["DEEPSEEK_API_KEY"],
     base_url="https://api.deepseek.com",
 )
-
-class Profile(BaseModel):
-    name: str
-    age: Optional[int] = Field(default=None, ge=0, le=150)
-    city: Optional[str] = None
-    skills: list[str] = []
-
-SYSTEM_PROMPT = """你是信息抽取器。
-从用户提供的文本中抽取 name、age、city、skills 四个字段。
-字段定义：
-- name：姓名，字符串。
-- age：年龄，整数；文本没有提到就填 null。
-- city：城市，字符串；文本没有提到就填 null。
-- skills：文本中明确提到的技能、专业能力或工具，字符串数组。
-  例如“做设计的”可以填 ["设计"]；没有就填 []。
-规则：
-1. 只输出一个 JSON 对象，不要输出任何解释，不要使用 markdown 代码块。
-2. 不要编造文本中没有的信息。
-3. 输出必须是合法的 json 对象。
-"""
-
-FEW_SHOT = [
-    {
-        "role": "user",
-        "content": '请从下面文本中抽取信息，并输出 JSON：\n"""王芳在上海做设计工作，今年 28 岁，会 Photoshop 和 Figma。"""',
-    },
-    {
-        "role": "assistant",
-        "content": '{"name":"王芳","age":28,"city":"上海","skills":["设计","Photoshop","Figma"]}',
-    },
-    {
-        "role": "user",
-        "content": '请从下面文本中抽取信息，并输出 JSON：\n"""李明住在北京，会 Python 和 SQL。"""',
-    },
-    {
-        "role": "assistant",
-        "content": '{"name":"李明","age":null,"city":"北京","skills":["Python","SQL"]}',
-    },
-]
-
-TEXT = "我今天联系了小红，她住在上海，是做设计的。"
+SYSTEM_PROMPT = "你是一个回答简洁的中文助手。"
+QUESTION = "请用一句话解释什么是 AI Agent，不超过 30 个字。"
 TEMPERATURES = [0, 1.0]
 RUNS = 10
+def normalize(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
 
-def build_messages(text: str):
-    return [
+def ask_once(temperature: float) -> str:
+    messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        *FEW_SHOT,
-        {
-            "role": "user",
-            "content": f'请从下面文本中抽取信息，并输出 JSON：\n"""{text}"""',
-        },
+        {"role": "user", "content": QUESTION},
     ]
-
-
-def ask_once(text: str, temperature: float):
-    messages = build_messages(text)
     response = client.chat.completions.create(
         model="deepseek-chat",
         messages=messages,
-        response_format={"type": "json_object"},
         temperature=temperature,
     )
-    raw = response.choices[0].message.content or ""
-    try:
-        json.loads(raw)
-        json_ok = True
-    except json.JSONDecodeError:
-        json_ok = False
-
-    profile = None
-    try:
-        profile = Profile.model_validate_json(raw)
-    except ValidationError:
-        profile = None
-
-    canonical = None
-    if profile is not None:
-        canonical = json.dumps(
-            profile.model_dump(),
-            ensure_ascii=False,
-            sort_keys=True,
-        )
-
-    return {
-        "raw": raw,
-        "json_ok": json_ok,
-        "profile": profile,
-        "canonical": canonical,
-    }
+    content = response.choices[0].message.content or ""
+    return normalize(content)
 
 def main():
-    print(f"每个温度运行 {RUNS} 次，输入、Prompt、模型都相同，只改变 temperature。")
+    print(f"问题：{QUESTION}")
+    print(f"每个温度运行 {RUNS} 次，只改变 temperature。\n")
     summary = []
     for temperature in TEMPERATURES:
-        results = [ask_once(TEXT, temperature) for _ in range(RUNS)]
-
-        json_ok_count = sum(1 for r in results if r["json_ok"])
-        pydantic_ok_count = sum(1 for r in results if r["profile"] is not None)
-
-        canonical_outputs = [
-            r["canonical"] for r in results if r["canonical"] is not None
-        ]
-        counter = Counter(canonical_outputs)
+        answers = [ask_once(temperature) for _ in range(RUNS)]
+        counter = Counter(answers)
 
         same_count = counter.most_common(1)[0][1] if counter else 0
         unique_count = len(counter)
 
         print(f"temperature={temperature}")
-        print(f"JSON 可解析：{json_ok_count}/{RUNS}")
-        print(f"Pydantic 通过：{pydantic_ok_count}/{RUNS}")
-        print(f"完全相同的结果：{same_count}/{RUNS}")
-        print(f"不同结果的种类：{unique_count}")
+        print(f"完全相同的回答：{same_count}/{RUNS}")
+        print(f"不同回答的种类：{unique_count}")
+        print("回答分布：")
 
-        print("结果分布：")
-        for output, count in counter.most_common():
-            print(f"  {count} 次：{output}")
+        for answer, count in counter.most_common():
+            print(f"  {count} 次：{answer}")
 
-        if not counter:
-            print("  全部校验失败，没有可比较的结果")
-
-        summary.append(
-            (
-                temperature,
-                json_ok_count,
-                pydantic_ok_count,
-                same_count,
-                unique_count,
-            )
-        )
+        summary.append((temperature, same_count, unique_count))
         print()
 
     print("汇总比较")
-    print("temperature | JSON可解析 | Pydantic通过 | 完全相同 | 不同结果种类")
+    print("temperature | 完全相同 | 不同回答种类")
 
-    for temperature, json_ok_count, pydantic_ok_count, same_count, unique_count in summary:
+    for temperature, same_count, unique_count in summary:
         print(
-            f"{str(temperature):>11} | {json_ok_count:>10}/{RUNS} | "
-            f"{pydantic_ok_count:>12}/{RUNS} | {same_count:>8}/{RUNS} | "
+            f"{str(temperature):>11} | {same_count:>8}/{RUNS} | "
             f"{unique_count:>12}"
         )
-
 
 if __name__ == "__main__":
     main()
